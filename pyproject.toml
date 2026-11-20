@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pbot-sdk"
+version = "0.1.0rc1"
+description = "Python callbacks for poker bot actions and private numeric metrics"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["pbot_sdk", "pbot_wire"]
+include-package-data = false

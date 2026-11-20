@@ -1,0 +1,3 @@
+include CHANGELOG.md
+include examples/quickstart.py examples/price_reader.py examples/price_reader.metrics.json
+include tests/test_callbacks.py

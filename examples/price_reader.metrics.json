@@ -1,0 +1,8 @@
+[
+  {"id":"chips_to_call","label":"Call cost (chips)","description":"How many chips you put in to call now. Zero when you can check."},
+  {"id":"price_pct","label":"Call price (%)","description":"Call cost divided by the pot after calling, expressed as a percentage."},
+  {"id":"price_margin_pct","label":"Room under price limit (pp)","description":"The strategy's 25% price limit minus the call price, in percentage points. A negative number means this strategy folds to the bet."},
+  {"id":"pot_bb","label":"Pot (BB)","description":"Total pot including current bets, in big blinds."},
+  {"id":"stack_bb","label":"My stack (BB)","description":"Your remaining chips behind, in big blinds."},
+  {"id":"on_button","label":"On button (1/0)","description":"One when you hold the dealer button, zero otherwise."}
+]
