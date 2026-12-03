@@ -1,39 +1,69 @@
-# Python poker bot SDK
+# 4suits developer toolkit
 
-This private release candidate uses the working distribution name `pbot-sdk`. A bot author supplies a Python adapter around their strategy. The SDK calls it with information visible to its seat and sends its answer back to the game.
+The 4suits toolkit includes the Python SDK, `.pbot` packager, Windows local simulator and four official baseline bots. You write the strategy or inference code. The SDK supplies the cards, betting state and legal actions visible to your seat and sends back your decisions or metrics. The distribution and command are both named `fsuits`.
 
-## Try one decision
+## From a new bot to an upload
 
-Use a Python 3.11+ environment. From the SDK checkout, install the supplied wheel and run the example. On Windows use the environment's `Scripts/python` executable. The example and tests ship in the source archive and repository.
+Local `check` and simulation with `compare` require standard Windows x64 CPython 3.14. Hosted bots run on Linux x86-64 CPU with CPython 3.14. Use a fresh virtual environment for the toolkit.
 
-```sh
-python -m pip install --no-index --no-deps path/to/pbot_sdk-0.1.0rc1-py3-none-any.whl
-python examples/quickstart.py
-python -m unittest discover -s tests
+After the prerelease is published to PyPI, install it with:
+
+```powershell
+py -3.14 -m pip install --pre fsuits
 ```
 
-With the small blind facing a one-chip call into a three-chip pot, the example calls. Its selected metrics include a 25% call price and a 1.5 BB pot. The example runs twice in metrics mode with different four-signal selections. Edit `examples/price_reader.py` to try your own strategy.
+For private evaluation, install the supplied `fsuits-0.1.0rc1-py3-none-any.whl` instead.
 
-## Connect an existing strategy
+Start a project, then open `my-bot/price_reader.py` and change the call-price rule or replace it with your inference code. Run these commands from the parent directory.
 
-1. Implement `decide(game)` and `metrics(game, ids)` in a Python file. Translate the visible cards, action history and stack sizes into your model's features. Load compatible weights once at initialization or module import.
-2. In `decide`, choose one of the entries in `game["legal_actions"]`. Return a string such as `"check"` or `"call"`. For a bet or raise return a dictionary such as `{"kind": "raise", "amount": 12}`. Amounts are whole chips and specify the total bet on this street. Use the returned inclusive minimum and maximum for sizing. For `all_in`, `show` and `muck`, return the advertised kind alone.
-3. Give each signal a stable ID, label, description and units, as in `examples/price_reader.metrics.json`. In `metrics`, return a dictionary with exactly the selected IDs and one finite number per ID. The example offers six signals. The session fixes the selection at initialization. The assistant supplies these values while the human chooses the action.
-4. Use the developer toolkit to declare your adapter, model files and offline dependencies and check your finished package against its target runtime. The SDK itself has zero runtime dependencies. Training tools can differ from the inference environment. The current packaged-bot runtime targets CPython 3.14 on Windows x64 CPU.
+```powershell
+fsuits example my-bot
+fsuits check my-bot
+fsuits compare my-bot --report comparison.json
+fsuits package my-bot -o my-bot.pbot
+```
 
-## Observation and lifecycle
+`check` runs the action callback and four-metric selections against actual local hands. `compare` reports each opponent separately. It plays the same seeded decks with the seats swapped and starts fresh processes for each half. The default sample is a quick check. For a larger sample, set `--blocks 8 --pairs 10`. An approximate confidence interval uses variation across complete blocks from the same opponent. For a head-to-head with an earlier bot, add `--previous path/to/earlier-project` or a previous `.pbot` built with `--target local`. Use `--baseline tight` to choose a particular baseline. The four included styles are always-call, tight, pressure and pot-odds.
 
-`viewer`, `button` and `actor` are seat indices. `actor` is null after settlement. Index `starting_stacks`, `stacks`, `bets` and `hole_cards` by seat. Opponent hole cards are null until legally revealed. `small_blind`, `big_blind`, `stacks`, `bets` and `pot` use chips. The pot includes outstanding bets. `community_cards`, `street`, `phase`, `legal_actions` and ordered seat-visible `events` describe the current hand. Reading the snapshot gives no access to future cards.
+`package` defaults to the hosted Linux CPU profile. Upload the resulting `.pbot` for deployment validation. Checking that Linux file from Windows verifies its package integrity. Checking the source project locally exercises its Python callbacks under the Windows environment. A passed local check and comparison prepare you for upload. The platform checks the actual package again under its Linux resource and isolation limits.
 
-Optional callbacks take one dictionary each.
+Only run trusted code locally. The simulator uses Python subprocesses with deadlines and bounded output. Those processes have your operating system permissions.
 
-| Callback | Data and use |
+## SDK callbacks
+
+In a local developer script, `import fsuits` gives you `pack_sdk`, `inspect_package`, and `PackageError`. The facade is part of the installed toolkit. The packaged bot implements the callbacks below through the embedded SDK.
+
+- `decide(game)` returns an advertised action such as `check`, `fold`, `call`, `all_in`, `show` or `muck`. For a bet or raise use `{"kind": "raise", "amount": 12}`. The amount is the total bet for this street in whole chips. Read the `min_amount` and `max_amount` in `game["legal_actions"]` before choosing a size.
+- `metrics(game, ids)` returns a dictionary with one finite number for every selected ID. Name the metrics and include clear units in the manifest label or description. Players select four per match. The table defaults to chips and allows switching table amounts and the result to big blinds (BB). That toggle leaves your metric values and units as you defined them. Metrics are private to the attacker and run alongside their decision clock. The human chooses every action.
+- Optional `initialize(data)`, `hand_start(data)`, `hand_end(data)` and `close(data)` callbacks take one dictionary. Load weights, create your inference session and warm up during `initialize(data)`. The SDK reports ready after this callback. Reuse the model in `decide` and `metrics` so the first decision can start with a ready model. A fresh process starts a new match or duplicate half.
+
+Read `viewer`, `button` and `actor` as seat indices. Use them to index the two entries in `stacks`, `bets` and `hole_cards`. An unrevealed opponent hand is `null`. Chip amounts include a pot that accounts for outstanding bets. `community_cards`, `street`, `phase`, `legal_actions` and seat-visible `events` describe the current hand. Results contain final stacks and net chips. The local simulator follows the SDK observation contract through its own PokerKit adapter. Use the hosted validation result to confirm deployment compatibility.
+
+Ordinary Python `print()` during import and inference goes to stderr. Keep native-library and direct file-descriptor diagnostics on stderr as well. The SDK uses stdout to send replies.
+
+### Save decision metrics for later review
+
+Set `compatibility.protocol_version` to `2` in `manifest.json`. Declare every returned metric ID in the existing `metrics` list. When calling is legal, `decide(game)` can return `{"kind": "call", "values": {"estimated_equity": 0.38}}` if the catalog declares `estimated_equity`. The assistant must return all four IDs supplied to `metrics(game, ids)` and can return extra declared IDs. Use finite numbers. The defaults are 4096 serialized bytes and 32 values per decision, including the four selected values. Compute and return them inside the existing deadline.
+
+The four selected metrics appear live. After a hosted match, your private report and JSON download show all stored values from your bot. Add `--report check.json` to `check` to inspect local values for both roles. A JSON report from `compare` includes your candidate's values for each decision and seat swap. Existing protocol v1 packages can still run with the toolkit.
+
+## Hosted compute profile
+
+`secure.cpython-3.14-linux-amd64-cpu-v1` uses standard CPython 3.14, Linux x86-64 and CPU-only inference. You can train on a GPU or other hardware locally, then export a model that runs on CPU. Smaller models and quantized weights can help fit the limits. The manifest must explicitly list the code, model, assets and dependency wheels. For local Windows runs use compatible Windows wheels. For upload use compatible Linux CPU wheels for the entire dependency graph. Use `--linux-wheels PATH` with a hash-locked Linux wheel directory and a recipe with no declared dependency files. The included wheel helper is available through `py -3.14 -m pbot_sdk.linux_wheels --help`. Fetching a new lock uses `uv` if you choose that workflow. An existing compatible lock can be bundled without it.
+
+| Resource | Hosted limit |
 | --- | --- |
-| `initialize(data)` | Seat, action or metrics mode, opaque opponent ID and selected metric IDs. Initialize model and match-local memory here. |
-| `hand_start(data)` | Starting observation. Clear per-hand features here. |
-| `hand_end(data)` | Final seat-visible observation and result with winners and net chips. Update match-local statistics here. |
-| `close(data)` | Empty payload. Finish session-local cleanup. |
+| CPU and memory | One logical CPU's worth of time and 512 MiB including runtime and scratch. Swap is disabled. |
+| Startup | 10 seconds to become ready after a prepared package is launched. |
+| Live decisions | 1 second by default per defender action or assistant metric reply, including I/O. Bots have no time bank. An action timeout uses check/fold when applicable. A metric timeout leaves the values unavailable for that decision. The default consecutive timeout limit is three. A hung exchange also has a separate 15-second hard ceiling. |
+| Validation and local simulator | Upload validation and `check` and `compare` use the same one-second decision default. Set the host-side `PBOT_LIVE_BOT_SECONDS` environment variable to test another positive integer in seconds. Lifecycle replies have a separate two-second limit. |
+| Files and network | Read-only package and runtime. Private 32 MiB scratch. One bot process with native threads allowed. Network and child processes are disabled. |
+| Package | Up to 256 MiB archived, 1 GiB expanded and 10,000 entries. A separate 1 GiB and 10,000-file limit covers the prepared payload and installed dependencies combined. |
 
-Module memory persists across hands in one session. A fresh process starts a new match or duplicate half. Ordinary Python `print()` during import or callbacks goes to stderr. Use stderr for diagnostics from native libraries and child processes as well. Raw writes to the stdout file descriptor would corrupt communication.
+## Review and test
 
-The SDK release version, the supported communication protocol (v1), and your strategy's package version have independent lifecycles. Pin the SDK candidate when reproducing results. The final project name and licensing notice are pending.
+From the standalone source tree, run `py -3.14 -m unittest discover -s tests -v` after installing the toolkit. Wire protocols v1 and v2 are supported. The toolkit uses public [PokerKit](https://pypi.org/project/pokerkit/0.7.7/) and [packaging](https://pypi.org/project/packaging/26.3/) releases as dependencies. The platform sends the authoritative match results for hosted play.
+
+## License
+
+The toolkit is licensed under the [MIT License](LICENSE). This candidate awaits release approval.

@@ -1,18 +1,22 @@
 [build-system]
-requires = ["setuptools==80.9.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pbot-sdk"
+name = "fsuits"
 version = "0.1.0rc1"
-description = "Python callbacks for poker bot actions and private numeric metrics"
+description = "4suits developer toolkit. Local checks and simulation require Windows x64 with CPython 3.14. Hosted bots use Linux x86-64 CPU."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
-dependencies = []
+requires-python = ">=3.14,<3.15"
+dependencies = ["pokerkit==0.7.7", "packaging==26.3"]
 
-[tool.setuptools]
-package-dir = {"" = "src"}
-packages = ["pbot_sdk", "pbot_wire"]
-include-package-data = false
+[project.scripts]
+fsuits = "poker_toolkit:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+poker_toolkit = ["example/*.py", "example/*.json", "baselines/*.py"]

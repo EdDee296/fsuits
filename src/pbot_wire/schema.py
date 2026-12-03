@@ -1,9 +1,11 @@
 """Strict version-1 schemas and cross-field validation using JSON primitives."""
 
+from dataclasses import dataclass
+import json
 import math
 import re
 
-from .models import DEFAULT_METRIC_SLOTS, FaultCode, MAX_DEPTH, MAX_SAFE_INTEGER, ProtocolError
+from .models import DEFAULT_METRIC_SLOTS, FaultCode, MAX_DEPTH, MAX_FRAME_BYTES, MAX_SAFE_INTEGER, ProtocolError
 
 REQUESTS = frozenset(("initialize", "hand_start", "action_request", "metrics_request", "hand_end", "close"))
 REPLIES = frozenset(("ready", "ack", "action", "metrics"))
@@ -95,6 +97,53 @@ def validate_action(value):
         integer(value["amount"], 1)
     else:
         require("amount" not in value)
+
+
+def metric_values(values):
+    require(type(values) is dict)
+    for key, number in values.items():
+        identifier(key)
+        require(type(number) in (int, float) and math.isfinite(number))
+        if type(number) is int:
+            integer(number, None)
+
+
+@dataclass(frozen=True, slots=True)
+class MetricLimits:
+    max_bytes: int = 4096
+    max_values: int = 32
+
+    def __post_init__(self):
+        require(1024 <= integer(self.max_bytes) <= MAX_FRAME_BYTES)
+        require(DEFAULT_METRIC_SLOTS <= integer(self.max_values))
+
+    @classmethod
+    def from_environment(cls):
+        import os
+        defaults = cls()
+        return cls(int(os.environ.get('PBOT_LIVE_METRIC_MAX_BYTES', defaults.max_bytes)),
+                   int(os.environ.get('PBOT_LIVE_METRIC_MAX_VALUES', defaults.max_values)))
+
+    def as_dict(self):
+        return {'max_bytes': self.max_bytes, 'max_values': self.max_values}
+
+    def check(self, values):
+        require(type(values) is dict and len(values) <= self.max_values)
+        metric_values(values)
+        size = len(json.dumps(values, separators=(',', ':'), allow_nan=False).encode('utf-8'))
+        require(size <= self.max_bytes)
+        return size
+
+
+def validate_decision_metrics(values, limits, *, catalog=None, selected=()):
+    limits.check(values)
+    require(set(selected) <= values.keys() and (catalog is None or values.keys() <= catalog))
+
+
+def metric_session_options(manifest):
+    return dict(protocol_version=manifest.get('compatibility', {}).get('protocol_version', 1),
+                metric_catalog=[metric['id'] for metric in manifest.get('metrics', ())],
+                metric_limits=MetricLimits.from_environment())
 
 
 def balances(value, total):
@@ -222,7 +271,8 @@ def validate_message(message):
         shape(message, ("protocol_version", "type", "request_id", "session_id", "match_id",
                         "segment_id", "hand_id", "payload"))
         integer(message["protocol_version"], 1)
-        require(message["protocol_version"] == 1, FaultCode.UNSUPPORTED_VERSION)
+        version = message["protocol_version"]
+        require(version in (1, 2), FaultCode.UNSUPPORTED_VERSION)
         kind = choice(message["type"], REQUESTS | REPLIES)
         for key in ("request_id", "session_id", "match_id", "segment_id"):
             identifier(message[key])
@@ -232,7 +282,12 @@ def validate_message(message):
             identifier(message["hand_id"])
         payload = message["payload"]
         if kind == "initialize":
-            shape(payload, ("seat", "mode", "opponent_id", "metric_ids"), ("metric_slot_count",))
+            required = ("seat", "mode", "opponent_id", "metric_ids")
+            if version == 2:
+                required += ("metric_limits",)
+            shape(payload, required, ("metric_slot_count",))
+            if version == 2:
+                MetricLimits(**shape(payload["metric_limits"], ("max_bytes", "max_values")))
             seat(payload["seat"])
             choice(payload["mode"], ("actions", "metrics"))
             identifier(payload["opponent_id"])
@@ -245,16 +300,14 @@ def validate_message(message):
         elif kind in ("ready", "ack", "close"):
             shape(payload, ())
         elif kind == "action":
-            validate_action(payload)
+            if version == 2 and type(payload) is dict and "values" in payload:
+                metric_values(payload["values"])
+                validate_action({key: item for key, item in payload.items() if key != "values"})
+            else:
+                validate_action(payload)
         elif kind == "metrics":
             shape(payload, ("values",))
-            require(type(payload["values"]) is dict)
-            for metric_id, number in payload["values"].items():
-                identifier(metric_id)
-                require(type(number) in (int, float))
-                require(math.isfinite(number))
-                if type(number) is int:
-                    integer(number, None)
+            metric_values(payload["values"])
         else:
             shape(payload, ("observation", "result") if kind == "hand_end" else ("observation",))
             validate_observation(payload["observation"])
