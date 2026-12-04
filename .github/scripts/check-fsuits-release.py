@@ -56,7 +56,7 @@ def compare_approved(version, archives, approved):
         raise ValueError('Files differ from the approved content:\n' + '\n'.join(differences))
 
 
-def inspect(directory, publish, approved=None):
+def release_contents(directory, publish):
     wheels, sources = list(directory.glob('*.whl')), list(directory.glob('*.tar.gz'))
     if len(wheels) != 1 or len(sources) != 1 or set(directory.iterdir()) != set(wheels + sources):
         raise ValueError('Expected exactly one wheel and one source archive.')
@@ -104,9 +104,42 @@ def inspect(directory, publish, approved=None):
             raise ValueError('Invalid distribution metadata.')
         if metadata.get_all('License-Expression') != ['MIT'] or metadata.get_all('License-File') != ['LICENSE']:
             raise ValueError('Distribution metadata must declare MIT and include LICENSE.')
+    return version, {wheel: wheel_data, sdist: source_data}
+
+
+def check_hosted_sdk(files, approved):
+    # The packager normalizes these text files to LF before embedding them.
+    actual = {path: sha256(data.replace(b'\r\n', b'\n')).hexdigest() for path, data in files.items()
+              if path.startswith(('pbot_sdk/', 'pbot_wire/'))}
+    changed = sorted(path for path in actual.keys() | approved.keys() if actual.get(path) != approved.get(path))
+    if changed:
+        raise ValueError('Hosted SDK approval inventory mismatch:\n' + '\n'.join(changed))
+
+
+def check_hosted_sdk_tree(source, approved):
+    files = {path.relative_to(source).as_posix(): path.read_bytes()
+             for package in ('pbot_sdk', 'pbot_wire')
+             for path in (source / package).rglob('*') if path.is_file()}
+    check_hosted_sdk(files, approved)
+
+
+def check_testpypi(version, sums, published):
+    if published['info']['name'] != 'fsuits' or published['info']['version'] != version:
+        raise ValueError('TestPyPI metadata refers to a different release.')
+    urls = published['urls']
+    observed = {record['filename']: record['digests']['sha256'] for record in urls if not record['yanked']}
+    if len(urls) != len(sums) or observed != sums:
+        raise ValueError('TestPyPI release files differ from the verified CI archives or are yanked.')
+
+
+def inspect(directory, publish, approved=None, sdk_approval=None):
+    version, contents = release_contents(directory, publish)
     if approved is not None:
-        compare_approved(version, {wheel.name: wheel_data, sdist.name: source_data}, approved)
-    return version, (wheel, expected_wheel), (sdist, expected_source)
+        compare_approved(version, {artifact.name: files for artifact, files in contents.items()}, approved)
+    if sdk_approval is not None:
+        wheel_files = next(files for artifact, files in contents.items() if artifact.suffix == '.whl')
+        check_hosted_sdk(wheel_files, sdk_approval)
+    return version, *((artifact, set(files)) for artifact, files in contents.items())
 
 
 def main():
@@ -114,15 +147,40 @@ def main():
     parser.add_argument('directory', type=Path)
     parser.add_argument('--publish', action='store_true')
     parser.add_argument('--approved-content', type=Path, help='Compare every archive member to the reviewed SHA-256 inventory.')
+    parser.add_argument('--sdk-approval', type=Path, help='Check SDK and wire sources against the hosted-release approval.')
+    parser.add_argument('--sdk-source', type=Path, help='Also check every SDK and wire file under this src directory.')
+    parser.add_argument('--sha256sums', type=Path, help='Write archive hashes for the publishing job after verification.')
+    parser.add_argument('--testpypi-record', type=Path, help='Require matching published TestPyPI file hashes.')
     args = parser.parse_args()
     approved = json.loads(args.approved_content.read_text(encoding='utf-8')) if args.approved_content else None
     if args.approved_content and not isinstance(approved, dict):
         parser.error('--approved-content must be a JSON object.')
-    version, *artifacts = inspect(args.directory, args.publish, approved)
+    sdk_approval = json.loads(args.sdk_approval.read_text(encoding='utf-8')) if args.sdk_approval else None
+    if args.sdk_approval and not isinstance(sdk_approval, dict):
+        parser.error('--sdk-approval must be a JSON object.')
+    if args.sdk_source and sdk_approval is None:
+        parser.error('--sdk-source requires --sdk-approval.')
+    try:
+        if args.sdk_source:
+            check_hosted_sdk_tree(args.sdk_source, sdk_approval)
+        version, *artifacts = inspect(args.directory, args.publish, approved, sdk_approval)
+    except ValueError as error:
+        parser.exit(1, f'{error}\n')
+    sums = {}
     for artifact, names in artifacts:
         print(f'{artifact.name} ({len(names)} files)')
-        print('SHA-256 ' + sha256(artifact.read_bytes()).hexdigest())
+        digest = sha256(artifact.read_bytes()).hexdigest()
+        print('SHA-256 ' + digest)
+        sums[artifact.name] = digest
         print(*sorted(names), sep='\n')
+    if args.testpypi_record:
+        try:
+            check_testpypi(version, sums, json.loads(args.testpypi_record.read_text(encoding='utf-8')))
+        except ValueError as error:
+            parser.exit(1, f'{error}\n')
+    if args.sha256sums:
+        args.sha256sums.write_text(''.join(f'{digest}  {name}\n' for name, digest in sums.items()),
+                                   encoding='ascii', newline='\n')
     print('Approved inventory for fsuits ' + version)
 
 

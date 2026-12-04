@@ -1,25 +1,37 @@
-# Review draft. Install only in the standalone toolkit repository.
-name: fsuits TestPyPI release
+# Install in the standalone toolkit repository after owner approval.
+name: fsuits release
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: TestPyPI verification or promotion of a tested release
+        type: choice
+        default: testpypi
+        options: [testpypi, pypi]
+      test_run_id:
+        description: Successful TestPyPI workflow run ID for production promotion
+        type: string
+        required: false
 
 permissions: {}
 concurrency:
-  group: fsuits-testpypi-0.1.0rc1
+  group: fsuits-release
   cancel-in-progress: false
 
 env:
-  APPROVED_CONTENT: .github/release/fsuits-0.1.0rc1-approved.json
+  RELEASE_CHECK: .github/scripts/check-fsuits-release.py
+  SDK_APPROVAL: .github/release/hosted-sdk-approved.json
 
 jobs:
   build:
-    if: github.repository == 'EdDee296/fsuits' && github.ref == 'refs/heads/main'
+    if: github.repository == 'EdDee296/fsuits' && github.ref == 'refs/heads/main' && inputs.target == 'testpypi'
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
       contents: read
     outputs:
+      version: ${{ steps.stage.outputs.version }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -30,18 +42,25 @@ jobs:
         with:
           python-version: '3.14.0'
           architecture: x64
-      - name: Build approved source and check distribution metadata
+      - name: Build and check the approved source
+        id: stage
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $approval = Get-Content -Raw -LiteralPath $env:APPROVED_CONTENT | ConvertFrom-Json
+          $version = python -c "import tomllib; from pathlib import Path; print(tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])"
+          if ($version -cnotmatch '^[0-9][0-9a-z.!+]*$') { throw 'Invalid release version.' }
+          $manifest = ".github/release/fsuits-$version-approved.json"
+          $approval = Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
           $commit = $approval.source_commit
-          if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid approved commit.' }
+          if ($approval.version -cne $version -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Version or approved commit mismatch.' }
           git merge-base --is-ancestor $commit HEAD
-          git archive --format=zip --output=source.zip $commit
+          git diff --exit-code $commit HEAD -- LICENSE MANIFEST.in README.md pyproject.toml examples src tests
+          git -c core.autocrlf=true archive --format=zip --output=source.zip $commit
           Expand-Archive -LiteralPath source.zip -DestinationPath source
           python -m pip install build==1.3.0 setuptools==80.9.0 wheel==0.45.1 packaging==26.3 pyproject-hooks==1.3.3 twine==7.0.0
           python -m build --no-isolation --outdir (Join-Path $PWD 'release/dist') source
           python -m twine check --strict (Get-Item release/dist/*.whl).FullName (Get-Item release/dist/*.tar.gz).FullName
+          python $env:RELEASE_CHECK release/dist --publish --approved-content $manifest --sdk-approval $env:SDK_APPROVAL --sdk-source source/src
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Run installed toolkit tests
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -57,19 +76,17 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         id: upload
         with:
-          name: fsuits-distributions-${{ github.run_attempt }}
+          name: fsuits-distributions-${{ steps.stage.outputs.version }}-${{ github.run_attempt }}
           path: release/dist
           if-no-files-found: error
 
   compare-content:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      wheel_sha256: ${{ steps.compare.outputs.wheel_sha256 }}
-      sdist_sha256: ${{ steps.compare.outputs.sdist_sha256 }}
+      archive_hashes: ${{ steps.compare.outputs.archive_hashes }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -79,20 +96,23 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: release/dist
           merge-multiple: true
-      - name: Check release inventory and approved file contents
+      - name: Verify SDK approval, archive contents, and release policy
         id: compare
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/check-fsuits-release.py release/dist --publish --approved-content "$APPROVED_CONTENT"
-          cd release/dist
-          wheel_sha256="$(sha256sum fsuits-0.1.0rc1-py3-none-any.whl | cut -d ' ' -f 1)"
-          sdist_sha256="$(sha256sum fsuits-0.1.0rc1.tar.gz | cut -d ' ' -f 1)"
-          printf 'wheel_sha256=%s\nsdist_sha256=%s\n' "$wheel_sha256" "$sdist_sha256" >> "$GITHUB_OUTPUT"
+          python3 "$RELEASE_CHECK" release/dist --publish --approved-content ".github/release/fsuits-$VERSION-approved.json" \
+            --sdk-approval "$SDK_APPROVAL" --sha256sums release/SHA256SUMS
+          {
+            echo 'archive_hashes<<SHA256SUMS'
+            cat release/SHA256SUMS
+            echo SHA256SUMS
+          } >> "$GITHUB_OUTPUT"
 
   publish-testpypi:
     needs: [build, compare-content]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     environment: testpypi
     permissions:
       id-token: write
@@ -102,17 +122,170 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: release/dist
           merge-multiple: true
-      - name: Verify the exact archives passed by the content check
+      - name: Verify the exact checked archives
         env:
-          WHEEL_SHA256: ${{ needs.compare-content.outputs.wheel_sha256 }}
-          SDIST_SHA256: ${{ needs.compare-content.outputs.sdist_sha256 }}
+          ARCHIVE_HASHES: ${{ needs.compare-content.outputs.archive_hashes }}
         run: |
           set -euo pipefail
           cd release/dist
-          printf '%s  %s\n' "$WHEEL_SHA256" fsuits-0.1.0rc1-py3-none-any.whl \
-            "$SDIST_SHA256" fsuits-0.1.0rc1.tar.gz | sha256sum --strict --check
-      - name: Publish to TestPyPI using Trusted Publishing
+          printf '%s\n' "$ARCHIVE_HASHES" | sha256sum --strict --check
+      - name: Publish to TestPyPI with Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           packages-dir: release/dist
           repository-url: https://test.pypi.org/legacy/
+
+  verify-testpypi:
+    needs: [build, compare-content, publish-testpypi]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14.0'
+          architecture: x64
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release/dist
+          merge-multiple: true
+      - name: Verify CI archive hashes
+        shell: bash
+        env:
+          ARCHIVE_HASHES: ${{ needs.compare-content.outputs.archive_hashes }}
+        run: |
+          set -euo pipefail
+          cd release/dist
+          printf '%s\n' "$ARCHIVE_HASHES" | sha256sum --strict --check
+      - name: Verify TestPyPI files and smoke-test the published wheel
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:VERSION
+          curl.exe --fail --silent --show-error --max-time 15 --retry 5 --retry-all-errors --retry-delay 5 --output release/testpypi.json "https://test.pypi.org/pypi/fsuits/$version/json"
+          $checks = @('--publish', '--approved-content', ".github/release/fsuits-$version-approved.json",
+                      '--sdk-approval', $env:SDK_APPROVAL, '--testpypi-record', 'release/testpypi.json')
+          python $env:RELEASE_CHECK release/dist @checks
+          $wheel = Get-Item release/dist/*.whl
+          $hash = (Get-FileHash $wheel.FullName).Hash
+          $work = Join-Path $env:RUNNER_TEMP 'fsuits-testpypi'
+          New-Item -ItemType Directory $work | Out-Null
+          Set-Location $work
+          python -m venv .venv
+          $python = '.\.venv\Scripts\python.exe'
+          $kit = '.\.venv\Scripts\fsuits.exe'
+          & $python -I -m pip --isolated download --no-cache-dir --pre --only-binary=:all: --no-deps --index-url https://test.pypi.org/simple/ "fsuits==$version"
+          if ((Get-FileHash $wheel.Name).Hash -cne $hash) { throw 'TestPyPI wheel differs from CI.' }
+          & $python -I -m pip --isolated install --no-cache-dir --pre --index-url https://pypi.org/simple/ ".\$($wheel.Name)"
+          & $python -I -m pip check
+          & $python -I -c "import fsuits"
+          & $kit --help
+          & $kit example my-bot
+          & $kit check my-bot --report check.json
+          & $kit package my-bot -o my-bot.pbot
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fsuits-tested-${{ needs.build.outputs.version }}-${{ github.run_attempt }}
+          path: release/dist
+          if-no-files-found: error
+
+  prepare-production:
+    if: github.repository == 'EdDee296/fsuits' && github.ref == 'refs/heads/main' && inputs.target == 'pypi'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.tested.outputs.artifact_id }}
+      archive_hashes: ${{ steps.compare.outputs.archive_hashes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require owner protection and a successful TestPyPI verification
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_RUN: ${{ inputs.test_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TEST_RUN" =~ ^[0-9]+$ ]]
+          version="$(python3 -c "import tomllib; from pathlib import Path; print(tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])")"
+          [[ "$version" =~ ^[0-9][0-9a-z.!+]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/environments/pypi" |
+            jq -e --arg owner "$GITHUB_REPOSITORY_OWNER" 'any(.protection_rules[]; .type == "required_reviewers" and
+              (.reviewers | length == 1 and any(.[]; .type == "User" and .reviewer.login == $owner)))'
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN")"
+          jq -e --arg head "$GITHUB_SHA" '.conclusion == "success" and .event == "workflow_dispatch" and
+            .head_branch == "main" and .head_sha == $head and .path == ".github/workflows/fsuits-release.yml"' <<< "$run"
+          attempt="$(jq -er '.run_attempt' <<< "$run")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/attempts/$attempt/jobs" |
+            jq -e 'any(.jobs[]; .name == "verify-testpypi" and .conclusion == "success")'
+          name="fsuits-tested-$version-$attempt"
+          artifact_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/artifacts" |
+            jq -er --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] |
+              if length == 1 then .[0].id else error("Missing unique tested release artifact") end')"
+          printf 'version=%s\nartifact_id=%s\n' "$version" "$artifact_id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.test_run_id }}
+          artifact-ids: ${{ steps.tested.outputs.artifact_id }}
+          path: release/dist
+          merge-multiple: true
+      - name: Verify approved content and exact TestPyPI bytes
+        id: compare
+        env:
+          VERSION: ${{ steps.tested.outputs.version }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 15 --output release/testpypi.json "https://test.pypi.org/pypi/fsuits/$VERSION/json"
+          python3 "$RELEASE_CHECK" release/dist --publish --approved-content ".github/release/fsuits-$VERSION-approved.json" \
+            --sdk-approval "$SDK_APPROVAL" --testpypi-record release/testpypi.json --sha256sums release/SHA256SUMS
+          {
+            echo 'archive_hashes<<SHA256SUMS'
+            cat release/SHA256SUMS
+            echo SHA256SUMS
+          } >> "$GITHUB_OUTPUT"
+
+  publish-pypi:
+    needs: prepare-production
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Verify approval from the repository owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg owner "$GITHUB_REPOSITORY_OWNER" 'any(.[]; .state == "approved" and .user.login == $owner
+              and any(.environments[]; .name == "pypi"))'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.test_run_id }}
+          artifact-ids: ${{ needs.prepare-production.outputs.artifact_id }}
+          path: release/dist
+          merge-multiple: true
+      - name: Verify the exact archives that passed TestPyPI
+        env:
+          ARCHIVE_HASHES: ${{ needs.prepare-production.outputs.archive_hashes }}
+        run: |
+          set -euo pipefail
+          cd release/dist
+          printf '%s\n' "$ARCHIVE_HASHES" | sha256sum --strict --check
+      - name: Publish approved archives to PyPI with Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: release/dist
+          repository-url: https://upload.pypi.org/legacy/
