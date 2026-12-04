@@ -1,0 +1,118 @@
+# Review draft. Install only in the standalone toolkit repository.
+name: fsuits TestPyPI release
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: fsuits-testpypi-0.1.0rc1
+  cancel-in-progress: false
+
+env:
+  APPROVED_CONTENT: .github/release/fsuits-0.1.0rc1-approved.json
+
+jobs:
+  build:
+    if: github.repository == 'EdDee296/fsuits' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14.0'
+          architecture: x64
+      - name: Build approved source and check distribution metadata
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $approval = Get-Content -Raw -LiteralPath $env:APPROVED_CONTENT | ConvertFrom-Json
+          $commit = $approval.source_commit
+          if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid approved commit.' }
+          git merge-base --is-ancestor $commit HEAD
+          git archive --format=zip --output=source.zip $commit
+          Expand-Archive -LiteralPath source.zip -DestinationPath source
+          python -m pip install build==1.3.0 setuptools==80.9.0 wheel==0.45.1 packaging==26.3 pyproject-hooks==1.3.3 twine==7.0.0
+          python -m build --no-isolation --outdir (Join-Path $PWD 'release/dist') source
+          python -m twine check --strict (Get-Item release/dist/*.whl).FullName (Get-Item release/dist/*.tar.gz).FullName
+      - name: Run installed toolkit tests
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $wheel = (Get-Item release/dist/*.whl).FullName
+          $tests = (Resolve-Path source/tests).Path
+          $work = Join-Path $env:RUNNER_TEMP 'fsuits-consumer'
+          New-Item -ItemType Directory $work | Out-Null
+          Set-Location $work
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -I -m pip install $wheel
+          .\.venv\Scripts\python.exe -I -m pip check
+          .\.venv\Scripts\python.exe -I -m unittest discover -s $tests -v
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: upload
+        with:
+          name: fsuits-distributions-${{ github.run_attempt }}
+          path: release/dist
+          if-no-files-found: error
+
+  compare-content:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      wheel_sha256: ${{ steps.compare.outputs.wheel_sha256 }}
+      sdist_sha256: ${{ steps.compare.outputs.sdist_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release/dist
+          merge-multiple: true
+      - name: Check release inventory and approved file contents
+        id: compare
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/check-fsuits-release.py release/dist --publish --approved-content "$APPROVED_CONTENT"
+          cd release/dist
+          wheel_sha256="$(sha256sum fsuits-0.1.0rc1-py3-none-any.whl | cut -d ' ' -f 1)"
+          sdist_sha256="$(sha256sum fsuits-0.1.0rc1.tar.gz | cut -d ' ' -f 1)"
+          printf 'wheel_sha256=%s\nsdist_sha256=%s\n' "$wheel_sha256" "$sdist_sha256" >> "$GITHUB_OUTPUT"
+
+  publish-testpypi:
+    needs: [build, compare-content]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release/dist
+          merge-multiple: true
+      - name: Verify the exact archives passed by the content check
+        env:
+          WHEEL_SHA256: ${{ needs.compare-content.outputs.wheel_sha256 }}
+          SDIST_SHA256: ${{ needs.compare-content.outputs.sdist_sha256 }}
+        run: |
+          set -euo pipefail
+          cd release/dist
+          printf '%s  %s\n' "$WHEEL_SHA256" fsuits-0.1.0rc1-py3-none-any.whl \
+            "$SDIST_SHA256" fsuits-0.1.0rc1.tar.gz | sha256sum --strict --check
+      - name: Publish to TestPyPI using Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: release/dist
+          repository-url: https://test.pypi.org/legacy/
