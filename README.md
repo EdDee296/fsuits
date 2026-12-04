@@ -6,13 +6,11 @@ The 4suits toolkit includes the Python SDK, `.pbot` packager, Windows local simu
 
 Local `check` and simulation with `compare` require standard Windows x64 CPython 3.14. Hosted bots run on Linux x86-64 CPU with CPython 3.14. Use a fresh virtual environment for the toolkit.
 
-After the prerelease is published to PyPI, install it with:
+Install the prerelease with:
 
 ```powershell
 py -3.14 -m pip install --pre fsuits
 ```
-
-For private evaluation, install the supplied `fsuits-0.1.0rc1-py3-none-any.whl` instead.
 
 Start a project, then open `my-bot/price_reader.py` and change the call-price rule or replace it with your inference code. Run these commands from the parent directory.
 
@@ -66,4 +64,4 @@ From the standalone source tree, run `py -3.14 -m unittest discover -s tests -v`
 
 ## License
 
-The toolkit is licensed under the [MIT License](LICENSE). This candidate awaits release approval.
+The toolkit is licensed under the MIT License.

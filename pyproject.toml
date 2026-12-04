@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fsuits"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 description = "4suits developer toolkit. Local checks and simulation require Windows x64 with CPython 3.14. Hosted bots use Linux x86-64 CPU."
 readme = "README.md"
 license = "MIT"
