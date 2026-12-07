@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fsuits"
 version = "0.1.0rc2"
-description = "Create and package 4suits bots with CPython 3.14. Hosted bots run on Linux x86-64."
+description = "Build and package poker bots for 4suits."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

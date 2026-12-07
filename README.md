@@ -1,23 +1,51 @@
 # fsuits
 
-`fsuits` is the Python toolkit for creating and packaging poker bots for 4suits. In Offense, your bot is your assistant while you play. In Defense, your bot plays on its own.
+Build and package poker bots for 4suits.
+
+Your bot is a Python file that defines `decide(game)` and `metrics(game, ids)`. The SDK bundled into the package calls them. fsuits creates a starter project and packages your bot as a `.pbot` file for the hosted Linux x86-64 runtime.
 
 ## Requirements
 
-CPython 3.14 is required. Hosted bots run on Linux x86-64.
+Python 3.14.
 
-## Install and package a starter bot
+## Install
 
-| Step | Windows PowerShell | Linux/macOS |
-| --- | --- | --- |
-| Create a virtual environment | `py -3.14 -m venv .venv` | `python3.14 -m venv .venv` |
-| Install | `.\.venv\Scripts\python.exe -m pip install --pre fsuits` | `./.venv/bin/python -m pip install --pre fsuits` |
-| Create a starter project | `.\.venv\Scripts\fsuits.exe example my-bot` | `./.venv/bin/fsuits example my-bot` |
-| Build the upload package | `.\.venv\Scripts\fsuits.exe package my-bot -o my-bot.pbot` | `./.venv/bin/fsuits package my-bot -o my-bot.pbot` |
+Windows:
 
-The packager warns if it cannot find top-level `decide` or `metrics` names in the manifest entry point. It finds names defined locally or imported and reads the source without running it. Upload `my-bot.pbot` to 4suits for validation.
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --pre fsuits
+```
 
-Full documentation is on the 4suits website.
+Linux and macOS:
+
+```bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install --pre fsuits
+```
+
+## Create and package a bot
+
+Windows:
+
+```powershell
+.\.venv\Scripts\fsuits.exe example my-bot
+.\.venv\Scripts\fsuits.exe package my-bot -o my-bot.pbot
+```
+
+Linux and macOS:
+
+```bash
+.venv/bin/fsuits example my-bot
+.venv/bin/fsuits package my-bot -o my-bot.pbot
+```
+
+`example` creates a starter project in `my-bot`. `package` builds `my-bot.pbot`. Upload the file to 4suits.
+
+## Your bot file
+
+- `decide(game)` returns one of the actions listed in `game["legal_actions"]`.
+- `metrics(game, ids)` returns a number for each ID in `ids`.
 
 ## License
 
