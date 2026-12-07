@@ -44,8 +44,8 @@ Linux and macOS:
 
 ## Your bot file
 
-- `decide(game)` returns one of the actions listed in `game["legal_actions"]`.
-- `metrics(game, ids)` returns a number for each ID in `ids`.
+- `decide(game)` chooses a `kind` from `game["legal_actions"]`. For `bet` or `raise`, return a dictionary such as `{"kind": "raise", "amount": 6}` with an integer amount between that action's `min_amount` and `max_amount`. For other actions, return the kind as a string, such as `"call"` or `"all_in"`.
+- `metrics(game, ids)` returns a dictionary that maps each ID in `ids` to a finite number.
 
 ## License
 
