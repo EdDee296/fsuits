@@ -1,14 +1,14 @@
 {
-  "source_commit": "7a6f4d975594febbe46dd19b86c69553aa78fbe7",
+  "source_commit": "ca0d70799e1c1380024b6b53fc29838abac5c64c",
   "version": "0.1.0rc2",
   "reference_sha256": {
-    "fsuits-0.1.0rc2-py3-none-any.whl": "dc42976e70cbe1472d3b0dded6f810730ac3d8e80b7c7971d71c290b12a3e03c",
-    "fsuits-0.1.0rc2.tar.gz": "b905479164e1c8ca3e42d883a8c86f768388b1682d86527fe50bd5fddbe892e3"
+    "fsuits-0.1.0rc2-py3-none-any.whl": "719c701f099ba318e52cd2a63c29830213a41ce09d10b5a55287c131f0a3e86b",
+    "fsuits-0.1.0rc2.tar.gz": "43a798f27e146bba83c792c8516e7d2436066aa6e171aa6bcdb6c604417092b3"
   },
   "archives": {
     "fsuits-0.1.0rc2-py3-none-any.whl": {
-      "fsuits-0.1.0rc2.dist-info/METADATA": "10f05193bbbba16c17b2ac7d97fb86edfa5b200fc8ae63e6428384a8437af6eb",
-      "fsuits-0.1.0rc2.dist-info/RECORD": "92420551b89ec0da62fb38db0e80c154761750efdaf380ee16511462ebdfb91c",
+      "fsuits-0.1.0rc2.dist-info/METADATA": "706af07904dc55d9629744cb746dd91b00eeac8236f6400d62b08b5788868fe3",
+      "fsuits-0.1.0rc2.dist-info/RECORD": "b1558ae68f8c6c39563af08c2c818ae0bd32fa5eb66a5b3b83d4dd8b324b7fcb",
       "fsuits-0.1.0rc2.dist-info/WHEEL": "ff309ddcdd65ebd02bc724dbf2bcc4a0ff53a5b61792a44548d383e4ebb19d3b",
       "fsuits-0.1.0rc2.dist-info/entry_points.txt": "606813701daa64e1df13a652d03d8a286d362f95bbc75d80c5641a0866298084",
       "fsuits-0.1.0rc2.dist-info/licenses/LICENSE": "c60eef44bcfc1040b1e89e1563bfdb608987427f458e37ddf616a69d9c44d661",
@@ -40,13 +40,13 @@
       "fsuits-0.1.0rc2/CHANGELOG.md": "c556a4e3b786ac497269c42a3a0569bd6c96fecca543aeb13418902a1d9e46fa",
       "fsuits-0.1.0rc2/LICENSE": "c60eef44bcfc1040b1e89e1563bfdb608987427f458e37ddf616a69d9c44d661",
       "fsuits-0.1.0rc2/MANIFEST.in": "2d5108a6012f97f9678f634b45ce7623c77d7aee0fe70a70a60e8696c083724d",
-      "fsuits-0.1.0rc2/PKG-INFO": "10f05193bbbba16c17b2ac7d97fb86edfa5b200fc8ae63e6428384a8437af6eb",
-      "fsuits-0.1.0rc2/README.md": "59ba6e6bd8e3c12ecf3e3f78aa7443b291d43c407b9c34fc73bbd487c4fc15d7",
+      "fsuits-0.1.0rc2/PKG-INFO": "706af07904dc55d9629744cb746dd91b00eeac8236f6400d62b08b5788868fe3",
+      "fsuits-0.1.0rc2/README.md": "12698dd679d87097fce0f348d3b0c99fda2e0235469a4a8cd547d6db3f5ed2bd",
       "fsuits-0.1.0rc2/examples/price_reader.py": "411c57e72cc0df128c061de00efa4c9293342ee95fbc35dcf6149df163887643",
       "fsuits-0.1.0rc2/examples/quickstart.py": "b24f9a78d16d0a4b51166d70a48c3792f178551e295ef1333a60e0caa65285e6",
       "fsuits-0.1.0rc2/pyproject.toml": "f644febf13037b415c889c16c3ab4a5a61a0ca35380f2f4f3d5a267266cce20c",
       "fsuits-0.1.0rc2/setup.cfg": "a29823dd9fbb34b0b00c45fe5823d7c25a3133805e072cad4920cf76dee85bfa",
-      "fsuits-0.1.0rc2/src/fsuits.egg-info/PKG-INFO": "10f05193bbbba16c17b2ac7d97fb86edfa5b200fc8ae63e6428384a8437af6eb",
+      "fsuits-0.1.0rc2/src/fsuits.egg-info/PKG-INFO": "706af07904dc55d9629744cb746dd91b00eeac8236f6400d62b08b5788868fe3",
       "fsuits-0.1.0rc2/src/fsuits.egg-info/SOURCES.txt": "a412ab755011dd4a31114e271c44eb378d043f43cb5a71d0061beb44cf3e974e",
       "fsuits-0.1.0rc2/src/fsuits.egg-info/dependency_links.txt": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
       "fsuits-0.1.0rc2/src/fsuits.egg-info/entry_points.txt": "606813701daa64e1df13a652d03d8a286d362f95bbc75d80c5641a0866298084",
