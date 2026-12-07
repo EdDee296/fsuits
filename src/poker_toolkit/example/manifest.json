@@ -4,7 +4,7 @@
   "bot_version": "price-reader-1",
   "runtime": {
     "language": "python",
-    "profile": "local.cpython-3.14-win-amd64-cpu-v1"
+    "profile": "secure.cpython-3.14-linux-amd64-cpu-v1"
   },
   "entrypoint": {
     "path": "price_reader.py",

@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fsuits"
 version = "0.1.0rc2"
-description = "4suits developer toolkit. Local checks and simulation require Windows x64 with CPython 3.14. Hosted bots use Linux x86-64 CPU."
+description = "Create and package 4suits bots with CPython 3.14. Hosted bots run on Linux x86-64."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.14,<3.15"
-dependencies = ["pokerkit==0.7.7", "packaging==26.3"]
+dependencies = ["packaging==26.3"]
 
 [project.scripts]
 fsuits = "poker_toolkit:main"
@@ -19,4 +19,4 @@ fsuits = "poker_toolkit:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-poker_toolkit = ["example/*.py", "example/*.json", "baselines/*.py"]
+poker_toolkit = ["example/*.py", "example/*.json"]

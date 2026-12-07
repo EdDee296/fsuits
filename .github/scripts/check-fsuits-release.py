@@ -15,12 +15,10 @@ MODULES = {
     'pbot_packages': ['__init__.py', '__main__.py', 'archive.py', 'builder.py', 'manifest.py', 'models.py'],
     'pbot_sdk': ['__init__.py', 'bundle.py', 'linux_wheels.py', 'runner.py'],
     'pbot_wire': ['__init__.py', 'codec.py', 'deadlines.py', 'framing.py', 'models.py', 'reply.py', 'schema.py'],
-    'poker_toolkit': ['__init__.py', 'cli.py', 'compare.py', 'process.py', 'report.py', 'runtime.py',
-                      'statistics.py', 'table.py', 'baselines/policies.py', 'baselines/strategy.py',
-                      'example/manifest.json', 'example/price_reader.py'],
+    'poker_toolkit': ['__init__.py', 'cli.py', 'example/manifest.json', 'example/price_reader.py'],
 }
 RUNTIME = {f'{module}/{file}' for module, files in MODULES.items() for file in files}
-SOURCE = {'LICENSE', 'MANIFEST.in', 'PKG-INFO', 'README.md', 'pyproject.toml', 'setup.cfg',
+SOURCE = {'CHANGELOG.md', 'LICENSE', 'MANIFEST.in', 'PKG-INFO', 'README.md', 'pyproject.toml', 'setup.cfg',
           'examples/price_reader.py', 'examples/quickstart.py', 'tests/test_callbacks.py', 'tests/test_kit.py'}
 EGG_INFO = {'PKG-INFO', 'SOURCES.txt', 'dependency_links.txt', 'entry_points.txt', 'requires.txt', 'top_level.txt'}
 WHEEL_INFO = {'METADATA', 'RECORD', 'WHEEL', 'entry_points.txt', 'top_level.txt', 'licenses/LICENSE'}

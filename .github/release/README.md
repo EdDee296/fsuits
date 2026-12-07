@@ -4,13 +4,20 @@ The toolkit source, package metadata, release workflow, and release inventories 
 
 ## Generate a candidate inventory
 
-On Windows x64 with CPython 3.14.0, install the pinned build tools in an isolated virtual environment outside this source tree. Use the same build versions as the workflow.
+Create an isolated CPython 3.14 virtual environment outside this source tree. Use the same build tool versions as the workflow.
+
+| Windows PowerShell | Linux/macOS |
+| --- | --- |
+| `py -3.14 -m venv ../fsuits-build` | `python3.14 -m venv ../fsuits-build` |
+| `$python = '../fsuits-build/Scripts/python.exe'` | `python=../fsuits-build/bin/python` |
 
 ```powershell
-python -m pip install build==1.3.0 setuptools==80.9.0 wheel==0.45.1 packaging==26.3 pyproject-hooks==1.3.3 twine==7.0.0
-python .github/scripts/generate-fsuits-inventory.py --commit <source-commit> --output ../fsuits-review --sdk-approval .github/release/hosted-sdk-approved.json --previous .github/release/fsuits-0.1.0rc1-approved.json
-python -m twine check --strict ../fsuits-review/artifacts/*.whl ../fsuits-review/artifacts/*.tar.gz
+& $python -m pip install build==1.3.0 setuptools==80.9.0 wheel==0.45.1 packaging==26.3 pyproject-hooks==1.3.3 twine==7.0.0
+& $python .github/scripts/generate-fsuits-inventory.py --commit HEAD --output ../fsuits-review --sdk-approval .github/release/hosted-sdk-approved.json --previous .github/release/fsuits-0.1.0rc2-approved.json
+& $python -m twine check --strict ../fsuits-review/artifacts/*.whl ../fsuits-review/artifacts/*.tar.gz
 ```
+
+On Linux or macOS, run the same commands with `"$python"` in place of `& $python`.
 
 Use a committed toolkit source revision and an unused output directory. Review the files, hashes and generated `inventory-diff.txt`, then place the approved `fsuits-<version>-approved.json` under `.github/release/` in a follow-up commit. The SDK approval inventory is separate. A release that changes SDK or wire files must receive matching hosted compatibility approval before that inventory is updated.
 

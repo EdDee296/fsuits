@@ -187,7 +187,6 @@ jobs:
           & $python -I -c "import fsuits"
           & $kit --help
           & $kit example my-bot
-          & $kit check my-bot --report check.json
           & $kit package my-bot -o my-bot.pbot
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
